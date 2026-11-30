@@ -13,7 +13,7 @@ charts:
   - "opentelemetry-operator|0.86.4|https://open-telemetry.github.io/opentelemetry-helm-charts"
   - "localstack|0.6.23|https://localstack.github.io/helm-charts"
   - "grafana|14.5.0|https://grafana-community.github.io/helm-charts"
-  - "jaeger|3.2.0|https://jaegertracing.github.io/helm-charts"
+  - "jaeger|4.20.1|https://jaegertracing.github.io/helm-charts"
   - "kyverno|3.7.1|https://kyverno.github.io/kyverno/"
   - "aws-privateca-issuer|v1.4.1|https://cert-manager.github.io/aws-privateca-issuer"
   - "aws-mountpoint-s3-csi-driver|2.5.0|https://awslabs.github.io/mountpoint-s3-csi-driver"

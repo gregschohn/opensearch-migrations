@@ -1073,7 +1073,7 @@ charts:
   jaeger:
     # Jaeger is optional and memory storage defaults to an unbounded trace count.
     # Keep installs bounded so trace collection cannot consume a whole node.
-    version: "3.2.0"
+    version: "4.20.1"
     repository: "https://jaegertracing.github.io/helm-charts"
     values:
       provisionDataStore:
