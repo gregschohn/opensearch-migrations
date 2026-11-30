@@ -647,7 +647,7 @@ charts:
 
 
   argo-workflows:
-    version: "1.0.5"
+    version: "2.0.19"
     repository: "https://argoproj.github.io/argo-helm"
     values:
       fullnameOverride: "argo"
