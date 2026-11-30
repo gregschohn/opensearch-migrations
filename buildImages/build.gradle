@@ -113,7 +113,7 @@ def buildKitProjects = [
                 buildArgs: [
                         BASE_IMAGE: RegistryImageBuildUtils.resolveBaseImageForContainer(
                                 intermediateRegistry, "migrations", "elasticsearch_test_console", "latest"),
-                        KAFKA_IMAGE: ptc.rewrite("docker.io/apache/kafka:3.9.2")
+                        KAFKA_IMAGE: ptc.rewrite("docker.io/apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f")
                 ],
                 requiredDependencies: [
                         ":migrationConsole:syncDockerBuildContext",

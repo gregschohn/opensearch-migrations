@@ -3,7 +3,7 @@ ARG BASE_IMAGE=migrations/elasticsearch_client_test_console:latest
 # can be used in a FROM below; BuildKit forbids variable expansion in COPY --from,
 # so we alias the image as a named stage and copy from that. Overridden by the
 # build to the cache-rewritten ref; see buildImages/build.gradle.
-ARG KAFKA_IMAGE="docker.io/apache/kafka:3.9.2"
+ARG KAFKA_IMAGE="docker.io/apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f"
 
 # Kafka tools source: alias the pinned image as a stage so COPY --from can
 # reference it by a literal stage name.
