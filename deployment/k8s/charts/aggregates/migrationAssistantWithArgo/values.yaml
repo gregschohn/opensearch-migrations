@@ -904,7 +904,7 @@ charts:
   # Will likely be required for auto-scaling.
   # Notice that we don't install otel-collector yet, so we can't take advantage of this anyway.
   kube-prometheus-stack:
-    version: "93.10.0"
+    version: "94.2.2"
     repository: "https://prometheus-community.github.io/helm-charts"
     values:
       crds:
