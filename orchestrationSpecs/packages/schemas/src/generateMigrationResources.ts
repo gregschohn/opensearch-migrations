@@ -151,9 +151,6 @@ function specPropertiesFor(resource: ResourceProjection): Record<string, YamlVal
 }
 
 function statusSchemaFor(resource: ResourceProjection): Record<string, YamlValue> {
-    // "Failed" is a terminal outcome distinct from "Error" (infrastructure fault): the RFS
-    // monitor commits it when incomplete shards exceed memoryScaling.maxMemory with nothing in
-    // progress, and workflow waiters treat it as a failure instead of waiting forever.
     const readyPhases = resource.lifecycle === "terminal"
         ? ["Created", "Pending", "Completed", "Failed", "Deleting", "Error"]
         : resource.lifecycle === "approvalGate"
@@ -161,7 +158,7 @@ function statusSchemaFor(resource: ResourceProjection): Record<string, YamlValue
             : ["Created", "Pending", "Ready", "Deleting", "Error"];
 
     const common: Record<string, YamlValue> = {
-        phase: {type: "string", enum: readyPhases},
+        phase: {type: "string", enum: resource.kind === "SnapshotMigration" ? [...readyPhases, "Paused"] : readyPhases},
         lastAppliedGeneration: {type: "integer"},
     };
     if (resource.lifecycle !== "approvalGate") {

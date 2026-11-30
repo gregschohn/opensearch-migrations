@@ -31,6 +31,7 @@ PHASE_SYMBOLS = {
     'Ready': ('✓', 'green'),
     'Completed': ('✓', 'green'),
     'Pending': ('○', 'cyan'),
+    'Paused': ('Ⅱ', 'yellow'),
     'Created': ('○', 'cyan'),
     'Deleting': ('⊘', 'yellow'),
     'Error': ('✗', 'red'),
@@ -451,20 +452,30 @@ def _format_backfill_status(backfill: Dict[str, Any]):
     if shards_total is not None:
         parts.append(f"shards {shards_migrated or 0}/{shards_total}")
         details.append(f"shards migrated: {shards_migrated or 0}/{shards_total}")
-    _append_present(details, ("shards in progress", summary.get('shardsInProgress')),
-                    ("shards waiting", summary.get('shardsWaiting')))
-    failed_part, failed_details = _format_failed_documents(backfill)
-    if failed_part:
-        parts.append(failed_part)
-    details.extend(failed_details)
-    eta = _format_eta(summary.get('etaMs'))
-    if eta:
-        parts.append(f"ETA {eta}")
-        details.append(f"ETA: {eta}")
-    _append_present(details, ("started", summary.get('started')), ("finished", summary.get('finished')),
-                    ("updated at", backfill.get('updatedAt')))
-    if backfill.get('checkError'):
-        details.append(f"last check failed at {backfill.get('checkedAt')}: {backfill['checkError']}")
+    shards_in_progress = summary.get('shardsInProgress')
+    if shards_in_progress:
+        details.append(f"shards in progress: {shards_in_progress}")
+    shards_waiting = summary.get('shardsWaiting')
+    if shards_waiting:
+        details.append(f"shards waiting: {shards_waiting}")
+    eta_ms = summary.get('etaMs')
+    if eta_ms:
+        secs = int(eta_ms / 1000)
+        m, s = divmod(secs, 60)
+        h, m = divmod(m, 60)
+        parts.append(f"ETA {h}h {m}m {s}s")
+        details.append(f"ETA: {h}h {m}m {s}s")
+    started = summary.get('started')
+    if started:
+        details.append(f"started: {started}")
+    finished = summary.get('finished')
+    if finished:
+        details.append(f"finished: {finished}")
+    updated_at = backfill.get('updatedAt')
+    if updated_at:
+        details.append(f"updated at: {updated_at}")
+    if phase == 'Paused' and backfill.get('message'):
+        parts.append(backfill['message'])
     if parts:
         return f"Backfill status: {', '.join(parts)}", details
     return None

@@ -430,6 +430,7 @@ const documentBulkLoadBaseBuilder = WorkflowBuilder.create({
             })
             .addArgs([workflowScriptCommand("applyRfsMonitorCronJob.sh")])
         )
+        .addPathOutput("tierTableJson", "/tmp/rfs-tiers.json", typeToken<string>())
         .addRetryParameters({
             limit: "5",
             retryPolicy: "Always",
