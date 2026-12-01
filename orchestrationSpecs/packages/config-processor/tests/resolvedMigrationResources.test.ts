@@ -110,7 +110,7 @@ describe("resolved migration resources", () => {
         [{otelMetricsExportEnabled: false}, ""],
     ] as const)("routes tiered worker metrics with options %j", async (options, expected) => {
         const config = sampleConfig();
-        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig.snap1[0].documentBackfillConfig!,
+        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig!.snap1[0].documentBackfillConfig!,
             {memoryScaling: {maxMemory: "32Gi"}}, options);
         const {singleResource} = await transformAndResolve(config);
         expect(singleResource("SnapshotMigration").parameters.documentBackfillOtelMetricsCollectorEndpoint)
