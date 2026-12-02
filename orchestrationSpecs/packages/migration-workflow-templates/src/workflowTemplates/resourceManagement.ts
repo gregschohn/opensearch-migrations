@@ -1343,7 +1343,7 @@ export const ResourceManagement = WorkflowBuilder.create({
             },
             // A partially successful baseline cannot be the base of a later delta.
             successCondition: "status.documentBackfill.phase == Completed",
-            failureCondition: "status.documentBackfill.phase == CompletedWithErrors",
+            failureCondition: "status.documentBackfill.phase in (CompletedWithErrors, Failed)",
         }))
         .addJsonPathOutput("completedChecksum", "{.status.sequenceCompletionChecksum}", typeToken<string>())
         .addRetryParameters(K8S_RESOURCE_RETRY_STRATEGY)

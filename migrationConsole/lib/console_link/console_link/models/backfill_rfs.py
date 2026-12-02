@@ -25,6 +25,16 @@ logger = logging.getLogger(__name__)
 
 WORKING_STATE_INDEX = ".migrations_working_state"
 JSON_HEADERS = {"Content-Type": "application/json"}
+# Every status search names the same copy of the working-state index (it has a replica), so the queries
+# behind one status, and successive statuses, never see that index at different points in time.
+STATUS_SEARCH_PREFERENCE = "migration-console-status"
+
+
+def search_path(index_name: str) -> str:
+    """Every status search also refuses partial results: the cluster fails it rather than answering from the shards
+    that responded, since a count over part of the working state reads as less work than there is."""
+    return f"/{index_name}/_search?preference={STATUS_SEARCH_PREFERENCE}&allow_partial_search_results=false"
+
 
 DOCKER_RFS_SCHEMA = {
     "type": "dict",
@@ -343,21 +353,8 @@ def _get_max_completed_epoch(cluster, index_name: str) -> Optional[int]:
         "aggs": {"max_completed": {"max": {"field": "completedAt"}}},
         "query": {"exists": {"field": "completedAt"}},
     }
-    try:
-        resp = cluster.call_api(
-            f"/{index_name}/_search",
-            data=json.dumps(body),
-            headers=JSON_HEADERS,
-        )
-        aggs = resp.json().get("aggregations", {})
-        val = aggs.get("max_completed", {}).get("value")
-        if isinstance(val, (int, float)) and val > 0:
-            return int(val)
-    except requests.exceptions.RequestException as e:
-        logger.debug(f"max completedAt aggregation failed: {e}")
-    except Exception as e:
-        logger.debug(f"Failed to parse max completedAt aggregation: {e}")
-    return None
+    val = _search(cluster, index_name, body).get("aggregations", {}).get("max_completed", {}).get("value")
+    return int(val) if isinstance(val, (int, float)) and val > 0 else None
 
 
 def _estimate_eta_ms_from_shards(started_epoch: Optional[int], pct: float) -> Optional[float]:
@@ -390,23 +387,14 @@ def working_state_index(session_name: Optional[str]) -> str:
 
 def _get_shard_status_counts(target_cluster: Cluster, index_name: str,
                              require_complete_counts: bool) -> ShardStatusCounts:
-    progress_queries = generate_progress_queries()
-    if require_complete_counts:
-        for query in progress_queries.values():
-            query["track_total_hits"] = True
-    values = {key: parse_query_response(query, target_cluster, index_name, key)
-              for key, query in progress_queries.items()}
-    if None in values.values():
-        if require_complete_counts:
-            raise DeepStatusNotYetAvailable("Incomplete RFS shard counts")
-        logger.warning(f"Failed to get values for some queries: {values}")
-
+    values = {key: count_work_items(query, target_cluster, index_name)
+              for key, query in generate_progress_queries().items()}
     counts = ShardStatusCounts(
-        total=values["total"] or 0,
-        completed=values["completed"] or 0,
-        incomplete=values["incomplete"] or 0,
-        in_progress=values["in progress"] or 0,
-        unclaimed=values["unclaimed"] or 0,
+        total=values["total"],
+        completed=values["completed"],
+        incomplete=values["incomplete"],
+        in_progress=values["in progress"],
+        unclaimed=values["unclaimed"],
     )
     if require_complete_counts and counts.incomplete and counts.completed >= counts.total:
         # The independent progress reads crossed a checkpoint update. Retry before committing completion.
@@ -766,10 +754,7 @@ def build_memory_scaling_status(base: BackfillOverallStatus,
     active_tiers = [t for t, s in tier_statuses.items() if s is not None and s.desired > 0]
     max_active_tier = max(active_tiers) if active_tiers else -1
 
-    awaiting = parse_query_response(generate_awaiting_memory_query(max_active_tier),
-                                    target_cluster, index_name, "awaiting memory")
-    if awaiting is None:
-        raise DeepStatusNotYetAvailable("Could not count shards awaiting memory")
+    awaiting = count_work_items(generate_awaiting_memory_query(max_active_tier), target_cluster, index_name)
     shard_waiting = base.shard_waiting
     if shard_waiting is not None:
         shard_waiting = max(0, shard_waiting - awaiting)
@@ -788,13 +773,8 @@ def build_memory_scaling_status(base: BackfillOverallStatus,
 
     return MemoryScalingBackfillStatus(
         status=StepStateWithPause.PAUSED if blocked else base.status,
-        percentage_completed=base.percentage_completed,
+        **base.model_dump(exclude={"status", "eta_ms", "shard_waiting"}),
         eta_ms=None if blocked else base.eta_ms,
-        started=base.started,
-        finished=base.finished,
-        shard_total=base.shard_total,
-        shard_complete=base.shard_complete,
-        shard_in_progress=base.shard_in_progress,
         shard_waiting=shard_waiting,
         shard_awaiting_memory=awaiting,
         workers=workers,
@@ -875,38 +855,16 @@ def backup_working_state_index(cluster: Cluster, index_name: str, backup_path: s
         outfile.write("\n]")  # Close the JSON array
 
 
-def parse_query_response(query: dict, cluster: Cluster, index_name: str, label: str) -> Optional[int]:
-    try:
-        logger.debug(f"Creating request: /{index_name}/_search; {query}")
-        response = cluster.call_api(f"/{index_name}/_search", method=HttpMethod.POST, data=json.dumps(query),
-                                    headers=JSON_HEADERS)
-    except Exception as e:
-        logger.error(f"Failed to execute query: {e}")
-        return None
-    logger.debug(f"Query: {label}, {response.request.path_url}, {response.request.body}")
-    body = response.json()
-    logger.debug(f"Raw response: {body}")
-    if query.get("track_total_hits") and (body.get("timed_out") or body.get("_shards", {}).get("failed")):
-        return None
-    if "hits" in body:
-        logger.debug(f"Hits on {label} query: {body['hits']}")
-        logger.info(f"Sample of {label} shards: {[hit['_id'] for hit in body['hits']['hits']]}")
-        return int(body['hits']['total']['value'])
-    logger.warning(f"No hits on {label} query, migration_working_state index may not exist or be populated")
-    return None
+def count_work_items(query: dict, cluster: Cluster, index_name: str) -> int:
+    """The exact number of work items `query` matches; raises when the search fails, is partial or isn't exact."""
+    total = _search(cluster, index_name, query)["hits"]["total"]
+    if total.get("relation", "eq") != "eq":
+        raise RuntimeError(f"inexact count of {index_name}: {total}")
+    return int(total["value"])
 
 
 def parse_shard_setup_response(query: dict, cluster: Cluster, index_name: str) -> bool:
-    """Check if shard_setup document has completedAt field set"""
-    try:
-        response = cluster.call_api(f"/{index_name}/_search", method=HttpMethod.POST, data=json.dumps(query),
-                                    headers=JSON_HEADERS)
-        body = response.json()
-        hits = body.get('hits', {}).get('hits', [])
-        if hits:
-            source = hits[0].get('_source', {})
-            return 'completedAt' in source
-        return False
-    except Exception as e:
-        logger.error(f"Failed to check shard_setup document: {e}")
-        return False
+    """Whether the shard_setup document has completedAt set. A failed search raises rather than reading as not
+    yet."""
+    hits = _search(cluster, index_name, query).get("hits", {}).get("hits", [])
+    return bool(hits) and "completedAt" in (hits[0].get("_source") or {})

@@ -111,7 +111,7 @@ describe("resolved migration resources", () => {
         [{otelMetricsExportEnabled: false}, ""],
     ] as const)("routes tiered worker metrics with options %j", async (options, expected) => {
         const config = sampleConfig();
-        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig.snap1[0].documentBackfillConfig!,
+        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig!.snap1[0].documentBackfillConfig!,
             {memoryScaling: {maxMemory: "32Gi"}}, options);
         const {singleResource} = await transformAndResolve(config);
         expect(singleResource("SnapshotMigration").parameters.documentBackfillOtelMetricsCollectorEndpoint)
@@ -563,7 +563,7 @@ describe("memory tier transitions on a running SnapshotMigration", () => {
 
     it("resolves an omitted block and an explicit base ceiling to the same workflow config", async () => {
         const config = sampleConfig();
-        const backfill = config.snapshotMigrationConfigs![0].perSnapshotConfig.snap1[0].documentBackfillConfig!;
+        const backfill = config.snapshotMigrationConfigs![0].perSnapshotConfig!.snap1[0].documentBackfillConfig!;
         Object.assign(backfill, {resources: {requests: {memory: "2Gi"}, limits: {memory: "4Gi"}}});
         const before = await transformAndResolve(config);
         Object.assign(backfill, {memoryScaling: {maxMemory: "4096Mi"}});
@@ -574,7 +574,7 @@ describe("memory tier transitions on a running SnapshotMigration", () => {
     it("retains the workload identity when enabling tiers through the user configuration", async () => {
         const config = sampleConfig();
         const before = await transformAndResolve(config);
-        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig.snap1[0].documentBackfillConfig!,
+        Object.assign(config.snapshotMigrationConfigs![0].perSnapshotConfig!.snap1[0].documentBackfillConfig!,
             {memoryScaling: {maxMemory: "32Gi"}});
         const after = await transformAndResolve(config);
         const original = before.workflowConfig.snapshotMigrations[0];

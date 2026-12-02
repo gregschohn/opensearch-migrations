@@ -71,6 +71,16 @@ def test_maps_progress_and_failed_document_counts():
     }
 
 
+def test_memory_ceiling_pause_preserves_counted_failures():
+    backfill = document_backfill({"shards_blocked_by_max_memory": 2, "memory_scaling": {"tiers": ["2Gi", "4Gi"]},
+                                 "documents_failed": 3, "documents_failed_non_retryable": 2,
+                                 "documents_failed_retries_exhausted": 1}, phase="Paused")
+    assert backfill["phase"] == "Paused"
+    assert backfill["summary"]["shardsBlockedByMaxMemory"] == 2
+    assert backfill["summary"]["maxMemory"] == "4Gi"
+    assert backfill["summary"]["documentsFailed"] == 3
+
+
 def test_keeps_the_20_shards_and_indices_with_the_most_failures_and_counts_all_of_them():
     shards = [ShardFailedDocuments(index=f"idx-{i % 30}", shard=i, non_retryable=100 - i, retries_exhausted=0)
               for i in range(45)]

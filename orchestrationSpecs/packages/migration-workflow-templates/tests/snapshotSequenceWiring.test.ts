@@ -94,7 +94,7 @@ describe("successive snapshot workflow execution", () => {
     it("does not skip an unapproved backfill on restart or accept a partially successful baseline", () => {
         const checkpoint = getTemplate("readsnapshotsequencecheckpoint").resource;
         expect(checkpoint?.successCondition).toBe("status.documentBackfill.phase == Completed");
-        expect(checkpoint?.failureCondition).toBe("status.documentBackfill.phase == CompletedWithErrors");
+        expect(checkpoint?.failureCondition).toBe("status.documentBackfill.phase in (CompletedWithErrors, Failed)");
         for (const name of ["approveBackfill", "saveCheckpoint"]) {
             const condition = getStep("runsinglesnapshotmigration", name).when;
             expect(condition).toContain("sprig.dig('readCheckpoint', 'outputs', 'parameters', 'completedChecksum', '', steps)");

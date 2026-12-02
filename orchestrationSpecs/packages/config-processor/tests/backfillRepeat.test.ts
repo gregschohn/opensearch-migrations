@@ -274,7 +274,7 @@ describe("lazy round compatibility", () => {
             otelMetricsExportEnabled: true, otelMetricsCollectorEndpoint: "http://metrics:4317",
         };
         const java = {jvmArgs: "-Xmx1g", loggingConfigurationOverrideConfigMap: "custom-logs"};
-        const resources = {requests: {cpu: "1000m", memory: "2Gi"}, limits: {cpu: "2000m", memory: "4Gi"}};
+        const resources = {requests: {cpu: "1000m", memory: "2Gi"}, limits: {cpu: "2000m", memory: "2Gi"}};
         const snapshot = {
             ...telemetry, ...java, snapshotPrefix: "successive", indexAllowlist: ["orders"],
             maxSnapshotRateMbPerNode: 15, compressionEnabled: true, includeGlobalState: false,
@@ -291,7 +291,8 @@ describe("lazy round compatibility", () => {
         } satisfies z.input<typeof USER_METADATA_OPTIONS>;
         const documents = {
             ...telemetry, ...java, resources, logLevels: {root: "debug", bulkRequestTrace: "off", failedRequests: "error"},
-            podReplicas: 3, minPodReplicas: 1, skipApproval: false, useTargetClusterForWorkCoordination: true,
+            podReplicas: 3, minPodReplicas: 1, maxTotalPods: 5, memoryScaling: {growthFactor: 2, maxMemory: "8Gi"},
+            skipApproval: false, useTargetClusterForWorkCoordination: true,
             indexAllowlist: ["orders"], allowLooseVersionMatching: false,
             docTransformerConfigBase64: "", docTransformerConfig: "", docTransformerConfigFile: "", documentTransforms: [],
             documentsPerBulkRequest: 500, documentsSizePerBulkRequest: 10000, bulkRequestTraceMaxBytes: 2000,
@@ -350,6 +351,7 @@ describe("lazy round compatibility", () => {
             expect(config.snapshotMigrations).toEqual([explicit.snapshotMigrations[index]]);
             const migration = config.snapshotMigrations[0];
             expect(migration.documentBackfillConfig).toMatchObject({
+                memoryScalingTierTable: ["2Gi", "4096Mi", "8Gi"], maxTotalPods: 5,
                 disableFailedDocumentStream: false, failedDocumentStreamS3Bucket: "failures",
                 failedDocumentStreamS3Prefix: "rounds/", failedDocumentStreamS3Region: "us-east-1",
             });

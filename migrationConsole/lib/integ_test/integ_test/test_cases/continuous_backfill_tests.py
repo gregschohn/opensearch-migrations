@@ -40,7 +40,7 @@ class _SnapshotBackfill(MATestBase):
             allow_source_target_combinations=CDC_MIGRATION_COMBINATIONS,
         )
         suffix = f"{self.unique_id}-{uuid.uuid4().hex[:6]}"
-        self.index_name = f"test_0090_{suffix}"
+        self.index_name = f"test_0100_{suffix}"
         self.removed_index = f"{self.index_name}-removed"
         self.new_index = f"{self.index_name}-new"
         self.repo_name = f"continuous-{suffix}"
@@ -275,7 +275,7 @@ class _SnapshotBackfill(MATestBase):
                      (name is None or gate["name"] == name)), None)
 
 
-class Test0090SuccessiveSnapshotBackfills(_SnapshotBackfill):
+class Test0100SuccessiveSnapshotBackfills(_SnapshotBackfill):
     def workflow_perform_migrations(self, timeout_seconds: int = 3600):
         self._submit(self._config())
         for round_number, snapshot in enumerate(self.SNAPSHOTS):
@@ -328,7 +328,7 @@ class Test0090SuccessiveSnapshotBackfills(_SnapshotBackfill):
         self._assert_repeat_decision(self.MAX_RUNS, "runLimitReached")
 
 
-class Test0092BackfillReportsUnmetLagTarget(_SnapshotBackfill):
+class Test0102BackfillReportsUnmetLagTarget(_SnapshotBackfill):
     """Hitting the run budget must not report that an unmet lag target succeeded."""
 
     SNAPSHOTS = ("initial", "updated")
@@ -362,7 +362,7 @@ class Test0092BackfillReportsUnmetLagTarget(_SnapshotBackfill):
         logger.info("Verified the workflow failed explicitly when its run limit was reached before the lag target")
 
 
-class Test0093SuccessiveBackfillFeatureInterplay(_SnapshotBackfill):
+class Test0103SuccessiveBackfillFeatureInterplay(_SnapshotBackfill):
     """Recover an approved round, exercise admission overrides, then rebuild from an external baseline."""
     SNAPSHOTS = ("initial",)
     MAX_RUNS = 1001
@@ -502,7 +502,7 @@ class Test0093SuccessiveBackfillFeatureInterplay(_SnapshotBackfill):
         assert not self._children()
 
 
-class Test0094BackfillSequenceScale(_SnapshotBackfill):
+class Test0104BackfillSequenceScale(_SnapshotBackfill):
     """Run the production supervisor/materializer with only the expensive round body replaced."""
     SNAPSHOTS = ("initial",)
     MAX_RUNS = 100
@@ -660,7 +660,7 @@ if run in json.loads(os.environ["CHECKPOINTS"]):
         super().cleanup()
 
 
-class Test0095ThousandBackfillRounds(Test0094BackfillSequenceScale):
+class Test0105ThousandBackfillRounds(Test0104BackfillSequenceScale):
     """Explicit nightly/manual variant of the same growth assertions, including a four-digit round."""
     MAX_RUNS = 1000
     CHECKPOINTS = (10, 100, 1000)
