@@ -127,7 +127,8 @@ describe("resolved migration resources", () => {
         expect(resolvedMigrationResources.resources.every(resource =>
             resource.parameterPolicies === undefined
         )).toBe(true);
-        // Captured through the initialize CLI at base 69ff0a9113: existing migrations keep their identities.
+        // Non-sequence workloads retain their identities. The single-tier config checksum includes
+        // the resolved memory tier table, as verified against PR #3564 (44fb53d82).
         expect(workflowConfig).toMatchObject({
             kafkaClusters: [{configChecksum: "4589ea48ad220c92"}],
             proxies: [{
@@ -136,7 +137,7 @@ describe("resolved migration resources", () => {
             }],
             snapshots: [{createSnapshotConfig: [{configChecksum: "53ec260ab147aeb1"}]}],
             snapshotMigrations: [{
-                snapshotConfigChecksum: "53ec260ab147aeb1", configChecksum: "84483f12ed3e1690",
+                snapshotConfigChecksum: "53ec260ab147aeb1", configChecksum: "7caa1e0b42fa7152",
                 checksumForReplayer: "65d24656f3940f8d", workloadIdentityChecksum: "032cb40413c882a2",
             }],
             trafficReplays: [{
