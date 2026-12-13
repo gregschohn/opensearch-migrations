@@ -31,6 +31,7 @@ welcome feedback and contributions to optimize costs.
 | redeployMigrationConsole.sh       | Removes possible image cache in kind and calls `helm upgrade` to redeploy the migration console |
 | update_deps.sh                    | Updates dependencies of helm charts                                                             |
 | updateArgoWorkflowTemplate.sh     | Updates `clusterWorkflows.yaml` in case changes were made to it and need update in running argo |
+| workflowWeb.sh                    | Starts and port-forwards the packaged Workflow Web UI from the migration console                 |
 
 See the [kind instructions](#install-kind) below for more details about specific scripts.
 
@@ -71,6 +72,14 @@ Run `kindTesting.sh` first — it expects the control plane and clusters to exis
 
 ## Quick Start
 
+Run the source-install examples below from `deployment/k8s`. Build the chart after changing a dashboard generator or chart source:
+
+```bash
+ma_chart=$(./stageHelmChart.sh)
+```
+
+This runs `:deployment:k8s:stageMigrationAssistantHelmChart` and prints the installable chart directory. Release users can pass the published `.tgz` directly to Helm.
+
 ### EKS
 
 If you're looking to use EKS as your Kubernetes cluster, follow the
@@ -88,14 +97,13 @@ If you're looking to use Google Kubernetes Engine (GKE) as your Kubernetes clust
 the [GCP Terraform module](../terraform/gcp/README.md) provisions a GKE cluster, a GCS bucket for snapshots, and the
 Google Service Account / Workload Identity bindings required by the migration workflows.
 
-After `terraform apply` succeeds and you've fetched cluster credentials with
-`gcloud container clusters get-credentials`, install the Helm chart using the GKE overlay
+Terraform installs the chart as part of `terraform apply`. For a direct Helm install on an existing GKE cluster, use the GKE overlay
 [valuesGke.yaml](charts/aggregates/migrationAssistantWithArgo/valuesGke.yaml):
 
 ```bash
 helm install --create-namespace -n ma ma \
-  charts/aggregates/migrationAssistantWithArgo \
-  --values charts/aggregates/migrationAssistantWithArgo/valuesGke.yaml \
+  "$ma_chart" \
+  --values "$ma_chart/valuesGke.yaml" \
   --set gcp.project=<your-gcp-project>
 ```
 
@@ -110,8 +118,8 @@ managed identity that Microsoft Entra Workload ID federates to the chart's servi
 
 ```bash
 helm install --create-namespace -n ma ma \
-  charts/aggregates/migrationAssistantWithArgo \
-  --values charts/aggregates/migrationAssistantWithArgo/valuesAks.yaml \
+  "$ma_chart" \
+  --values "$ma_chart/valuesAks.yaml" \
   --set azure.workloadIdentityClientId=<managed-identity-client-id> \
   --set azureStorageConfiguration.accountName=<storage-account>
 ```
@@ -128,9 +136,9 @@ kubectl create secret generic azure-monitor-logs-credentials -n ma \
   --from-file=clientSecret=<path-to-client-secret-file>
 
 helm install -n ma ma \
-  charts/aggregates/migrationAssistantWithArgo \
-  --values charts/aggregates/migrationAssistantWithArgo/valuesAks.yaml \
-  --values charts/aggregates/migrationAssistantWithArgo/valuesAksMonitor.yaml \
+  "$ma_chart" \
+  --values "$ma_chart/valuesAks.yaml" \
+  --values "$ma_chart/valuesAksMonitor.yaml" \
   --set azure.workloadIdentityClientId=<managed-identity-client-id> \
   --set azureStorageConfiguration.accountName=<storage-account> \
   --set azure.monitor.tenantId=<tenant-id> \
@@ -191,11 +199,11 @@ docker-desktop, label the nodes yourself before using `required`, e.g.
 
 Both local flows use the same docker-hosted backend:
 
-* `kindTesting.sh` source `buildImages/backends/dockerHostedBuildkit.sh`. It shares a single `docker-registry`
-  container on the `local-migrations-network` Docker network. Host-side `docker buildx` pushes to `localhost:5001`; pods
-  inside the cluster pull by the in-cluster DNS name `docker-registry:5000`. The cluster's nodes are joined to
-  `local-migrations-network` so the name resolves via Docker's bridge DNS. Plain HTTP is allowed on the in-cluster
-  endpoint in kind via a containerd `hosts.toml`.
+* `kindTesting.sh` sources `buildImages/backends/dockerHostedBuildkit.sh`. It shares a single `docker-registry`
+  container on the `local-migrations-network` Docker network. Host-side `docker buildx` pushes to `localhost:5001`;
+  pods reference `docker-registry:5001`. Each kind node's containerd `hosts.toml` maps that name directly to the
+  Docker host-gateway IP and permits plain HTTP. This avoids an extra Docker-network attachment and survives Docker
+  restarts without relying on an appended `/etc/hosts` entry.
 * EKS / GKE / AKS use `buildImages/backends/eksKubernetesBuildkit.sh`, which spins up amd64 + arm64 buildkit Pods
   directly via `docker buildx --driver=kubernetes` on the cluster's `build-nodepool`.
 
@@ -253,7 +261,8 @@ uses those generated files for workflow-config validation.
 Run this to install this chart to a new K8s namespace named 'ma'
 
 ```bash
-helm install --create-namespace -n ma ma charts/aggregates/migrationAssistantWithArgo
+ma_chart=$(./stageHelmChart.sh)
+helm install --create-namespace -n ma ma "$ma_chart"
 ```
 
 To see what has been installed, run
@@ -270,6 +279,35 @@ helm install tc -n ma charts/aggregates/testClusters
 
 Notice that all resources are deployed within the same namespace as that makes the authorization models easier to
 manage.
+
+### Workflow Web UI
+
+The migration-console image packages the FastAPI server and compiled React application
+together. For a local kind deployment, start the server inside the console pod and
+forward its single browser-facing port:
+
+```shell
+./workflowWeb.sh start --kubectl-context kind-ma --namespace ma
+```
+
+Open `http://127.0.0.1:8000`. The frontend, REST API, API documentation at
+`/api/docs`, and server-sent event stream all use that origin. FastAPI accesses Argo
+and Kubernetes from inside the pod, so developers do not need to forward either one
+to the host.
+
+The port-forward remains in the foreground and is restarted when `kubectl` exits
+unexpectedly. In another terminal, inspect or stop the in-pod process with:
+
+```shell
+./workflowWeb.sh status --kubectl-context kind-ma --namespace ma
+./workflowWeb.sh logs --kubectl-context kind-ma --namespace ma
+./workflowWeb.sh logs --kubectl-context kind-ma --namespace ma --follow
+./workflowWeb.sh stop --kubectl-context kind-ma --namespace ma
+```
+
+Pass `--local-port` to use a local port other than 8000. This helper is a developer
+convenience and currently starts the server with `kubectl exec`; the Helm chart does
+not run it automatically.
 
 ### Configuration
 
